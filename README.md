@@ -18,7 +18,7 @@ regardless of size.
 No dependencies, no FFI, no threads, no clock, no environment-drawn
 randomness: the `depth` hash functions are derived deterministically from a
 single internal FNV-1a-style string hash combined with `depth` distinct
-integer salts, so the same inputs always produce the same sketch and the same
+integer salts and a final mixing step, so the same inputs always produce the same sketch and the same
 estimates under **MLton** and **Poly/ML**.
 
 ## API
@@ -37,6 +37,12 @@ sig
   val addN     : t -> string -> int -> t        (* increment by n; raises Fail if n < 0 *)
   val estimate : t -> string -> int             (* min counter across all rows *)
   val totalCount : t -> int                     (* sum of all increments recorded *)
+
+  (* counters are unbounded; estimate/totalCount raise Overflow if their
+     result does not fit in an int, these never do *)
+  val addNLarge       : t -> string -> LargeInt.int -> t
+  val estimateLarge   : t -> string -> LargeInt.int
+  val totalCountLarge : t -> LargeInt.int
 end
 ```
 
@@ -66,14 +72,14 @@ wide/deep sketch (width=2000, depth=5) -- exact agreement expected:
   cat      true=0  estimate=0
 
 narrow sketch (width=3, depth=2) -- overestimation from collisions expected:
-  the      true=5  estimate=11
-  fox      true=3  estimate=11
-  dog      true=2  estimate=11
-  quick    true=2  estimate=5
-  runs     true=1  estimate=1
-  barks    true=1  estimate=5
-  lazy     true=1  estimate=2
-  cat      true=0  estimate=11
+  the      true=5  estimate=9
+  fox      true=3  estimate=6
+  dog      true=2  estimate=3
+  quick    true=2  estimate=9
+  runs     true=1  estimate=9
+  barks    true=1  estimate=9
+  lazy     true=1  estimate=3
+  cat      true=0  estimate=1
 
 totalCount (wide)   = 16
 totalCount (narrow) = 16
@@ -138,19 +144,20 @@ examples/
   demo.sml       wide vs. narrow sketch walkthrough
 test/
   harness.sml    shared assertion harness
-  test.sml       structural, exact-agreement, and never-underestimate vectors (40 checks)
+  test.sml       structural, exact-agreement, and never-underestimate vectors (54 checks)
   entry.sml / main.sml
 tools/polybuild  Poly/ML build wrapper
 ```
 
 ## Tests
 
-40 deterministic checks: an empty sketch estimates 0 for everything;
+54 deterministic checks: an empty sketch estimates 0 for everything;
 never-underestimate holds after single adds and after a repeated stream
 through a tiny 3x2 sketch; exact agreement with a naive count on a
 width=2000/depth=5 sketch over six items with varied multiplicities
 (including a never-added item); never-underestimate plus expected
 overestimation on 200 distinct items through a narrow 8x3 sketch;
+row hashes that use every bit of the key; counts past 2^31 and 2^63;
 `addN`/`empty` argument validation. Run `make all-tests` to verify identical
 output under both compilers.
 

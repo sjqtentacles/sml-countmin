@@ -19,7 +19,7 @@
 
    Deterministic and dependency-free: the `depth` hash functions are built
    from a single internal FNV-1a-style string hash combined with `depth`
-   distinct integer salts, so the same inputs always produce the same
+   distinct integer salts and a final mixing step, so the same inputs always produce the same
    sketch/estimates under MLton and Poly/ML. No FFI, threads, clock, or
    environment-drawn randomness. *)
 
@@ -47,4 +47,11 @@ sig
 
   (* total number of increments (sum of all addN weights) recorded. *)
   val totalCount : t -> int
+
+  (* Counters and the total are unbounded: adding never overflows. `estimate`
+     and `totalCount` raise Overflow when their result does not fit in an
+     `int`; these versions never do. *)
+  val addNLarge       : t -> string -> LargeInt.int -> t
+  val estimateLarge   : t -> string -> LargeInt.int
+  val totalCountLarge : t -> LargeInt.int
 end
