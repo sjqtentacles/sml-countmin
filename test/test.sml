@@ -102,6 +102,55 @@ struct
       val () = checkRaises "empty with width 0 raises" (fn () => C.empty {width = 0, depth = 1})
       val () = checkRaises "empty with depth 0 raises" (fn () => C.empty {width = 1, depth = 0})
       val () = checkRaises "empty with negative width raises" (fn () => C.empty {width = ~1, depth = 1})
+
+      (* ------------------- row hashes ----------------------------- *)
+      val () = section "row hashes use every bit of the key"
+      fun after w d x = C.addN (C.empty {width = w, depth = d}) x 5
+      (* "ABC" and "abc" differ only in bit 5, the high end of a column index *)
+      val () = checkInt "ABC does not count as abc (width 32)"
+                 (0, C.estimate (after 32 5 "ABC") "abc")
+      val () = checkInt "ABC does not count as abc (width 16)"
+                 (0, C.estimate (after 16 5 "ABC") "abc")
+      val () = checkInt "ABC still counted (width 32)"
+                 (5, C.estimate (after 32 5 "ABC") "ABC")
+      (* how many of 300 keys share a column with "probe" in every row? *)
+      fun sameColumns w d =
+        let val t = after w d "probe"
+        in List.length (List.filter (fn i => C.estimate t ("item" ^ Int.toString i) > 0)
+                                    (List.tabulate (300, fn i => i)))
+        end
+      val () = checkInt "eight rows of width 4 are eight different functions"
+                 (0, sameColumns 4 8)
+      val () = check "one row of width 4 catches about a quarter"
+                 (let val n = sameColumns 4 1 in n > 50 andalso n < 100 end)
+
+      (* ------------------- large counts --------------------------- *)
+      val () = section "counts beyond a 32-bit int"
+      val big = 1073741824   (* 2^30 *)
+      fun showL n = LargeInt.toString n
+      val e2 = C.empty {width = 2000, depth = 5}
+      val t31 = C.addN (C.addN e2 "a" big) "b" big
+      val () = checkString "total 2^31" ("2147483648", showL (C.totalCountLarge t31))
+      val () = checkInt "each count still an int" (big, C.estimate t31 "b")
+      val t31a = C.addN t31 "a" big
+      val () = checkString "one count of 2^31"
+                 ("2147483648", showL (C.estimateLarge t31a "a"))
+      val p62 = LargeInt.fromInt big * LargeInt.fromInt big * 4
+      val t63 = C.addNLarge (C.addNLarge e2 "a" (p62 - 1)) "a" p62
+      val () = checkString "count of 2^63 - 1"
+                 ("9223372036854775807", showL (C.estimateLarge t63 "a"))
+      val t63' = C.add t63 "a"
+      val () = checkString "count of 2^63"
+                 ("9223372036854775808", showL (C.estimateLarge t63' "a"))
+      val () = checkString "total of 2^63"
+                 ("9223372036854775808", showL (C.totalCountLarge t63'))
+      fun overflows f = (ignore (f ()); false) handle Overflow => true
+      val () = check "estimate raises Overflow when it does not fit"
+                 (overflows (fn () => C.estimate t63' "a"))
+      val () = check "totalCount raises Overflow when it does not fit"
+                 (overflows (fn () => C.totalCount t63'))
+      val () = checkRaises "addNLarge with negative n raises"
+                 (fn () => C.addNLarge e2 "x" ~1)
     in
       Harness.run ()
     end
